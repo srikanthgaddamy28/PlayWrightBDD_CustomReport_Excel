@@ -1,153 +1,51 @@
-# PlayWrightBDD_CustomReport_Excel
-This framework implementing realtime bdd excel data extraction from excel test data files and custom report
-# Playwright BDD Excel Demo
+# OrangeHRM BDD tests
 
-Created and maintained by automation-Playtester26.
+The ten scenarios in [orangeHRM.feature](tests/features/orangeHRM.feature) each have a unique case ID from `@TC0001` through `@TC0010`. Each scenario starts in its own browser context and can run independently. The suite covers sign-in, login validation, password-reset cancellation, navigation, employee search, leave filters, directory search, personal details, and sign-out.
 
-This project demonstrates a Playwright + `playwright-bdd` automation setup where:
+## Run cases
 
-- feature files are written in Gherkin
-- `Examples` tables can reference Excel workbooks and sheets instead of inline data
-- a runtime runner expands Excel-backed examples before execution
-- execution can be filtered by tags from an Excel run-selector file
-- browser selection can be passed from the command line
-- PDF evidence and Playwright report attachments are generated during test execution
+Install the project dependencies and the default browser once.
 
-## Project Layout
-
-- `playwright.config.ts`: Playwright configuration and BDD generation setup
-- `test-runner.ts`: runtime orchestration for feature expansion, tag filtering, browser selection, and cleanup
-- `tests/features/`: Gherkin feature files
-- `tests/step-definitions/`: BDD step definitions and hooks
-- `tests/pages/`: page objects
-- `tests/selectors/`: selector data in JSON
-- `tests/credentials/`: credential data in JSON
-- `tests/data/`: Excel test data workbooks
-- `tests/runner-config/`: Excel run-selector workbook
-- `tests/common-utils/`: Excel, screenshot, and PDF evidence utilities
-
-## Prerequisites
-
-- Node.js 18+
-- npm
-
-Install dependencies with:
-
-```bash
-npm install
+```sh
+npm ci
+npx playwright install chromium
 ```
 
-Install Playwright browsers if needed:
+Edit `TEST_CASES` and `WORKERS` in [test-runner.ts](test-runner.ts) to change the default selection and concurrency. The supplied settings run all ten cases in headless Chromium with three workers.
 
-```bash
-npx playwright install
+```sh
+npm test
+npm test -- --case @TC0008
+npm test -- --case @TC0001,@TC0010 --workers 2
+npm test -- --list
 ```
 
-## How It Works
+Use `npm test -- --excel` to select cases from [the Excel selector](tests/runner-config/run-selector.xlsx). Set the `run` cell to `yes` for each desired row. An empty selection or an unknown case ID exits with an error.
 
-### 1. Excel-backed examples
+The optional browser name comes first. For example, after installing Firefox with `npx playwright install firefox`, use `npm test -- firefox --case @TC0001 --headed`.
 
-Scenario outlines can keep only Excel metadata in the original feature file:
+## GitHub Actions
 
-```gherkin
-Examples:
-    | excelFile      | sheetName          |
-    | testData1.xlsx | LoginRoundTripData |
-```
+The [OrangeHRM tests workflow](.github/workflows/orangehrm.yml) runs the default cases on pushes to `main` and pull requests targeting `main`. It uses the public OrangeHRM demo, headless Chromium, and the parallel worker count in `test-runner.ts`. The demo runs without repository secrets.
 
-At runtime, the runner expands those metadata rows into real example rows using the Excel sheet headers and data rows.
+Once the workflow and suite are on the default branch, open **Actions → OrangeHRM tests → Run workflow**.
 
-### 2. Tag-based execution from Excel
+- **parallel** runs the default selection when `case_ids` is blank. Enter tags such as `@TC0001,@TC0010` to run a subset.
+- **single** requires one tag, such as `@TC0008`, and runs it with one worker.
 
-The workbook at `tests/runner-config/run-selector.xlsx` controls which tags are enabled.
+Download the `OrangeHRM-<mode>-<run ID>-<attempt>` artifact from the workflow run summary. It contains that run’s HTML report, timestamped Word documents, screenshots, and videos, including available evidence from failed tests. To view the extracted report, run `npx playwright show-report <extracted-folder>/html`.
 
-If a tag row is marked `yes`, it is included in the generated BDD tag expression. If marked `no`, it is excluded from the run.
+## Environment
 
-### 3. Runtime orchestration
+The default target is the public OrangeHRM demo. To run against another OrangeHRM installation, set `ORANGEHRM_BASE_URL` to its origin and supply `ORANGEHRM_USERNAME` and `ORANGEHRM_PASSWORD` in the process environment. The account needs access to PIM, Leave, Directory and My Info. The directory search uses an employee provided by the target, so the directory must contain at least one employee.
 
-`test-runner.ts` does the following:
+## Reports
 
-1. finds feature files
-2. expands Excel-backed feature examples into `.runtime-features`
-3. clears stale generated tests from `.features-gen`
-4. reads enabled tags from `tests/runner-config/run-selector.xlsx`
-5. runs `bddgen`
-6. runs Playwright for the selected browser
-7. clears runtime-expanded feature files afterward
+Each run prints its folder under `REPORT_DIR/OrangeHRM-<UTC timestamp>-<run ID>/`.
 
-## Running Tests
+- `html/index.html` opens the Playwright report with results and attachments.
+- `word/` contains a timestamped Word document for each case attempt. The filename includes the case ID and scenario name. Each screenshot has a step caption and capture time.
+- `test-results/` contains each case’s video, PNG screenshots and PDF evidence.
+- `bdd/specs/` contains the generated Playwright spec for the selected cases.
 
-Run with Chromium:
-
-```bash
-npx ts-node test-runner.ts chromium
-```
-
-Run with Firefox:
-
-```bash
-npx ts-node test-runner.ts firefox
-```
-
-Run with WebKit:
-
-```bash
-npx ts-node test-runner.ts webkit
-```
-
-You can also forward extra Playwright CLI arguments after the browser name.
-
-Example:
-
-```bash
-npx ts-node test-runner.ts chromium --headed
-```
-
-## Evidence and Reporting
-
-The project includes two evidence utilities:
-
-- `ScreenshotTaker`
-- `PdfEvidenceGenerator`
-
-Current behavior:
-
-- screenshots can be attached directly to the Playwright report
-- screenshots can be queued as evidence steps for PDF generation
-- the generated PDF includes the scenario name, timestamp, step text, and screenshots
-- the first page allows one screenshot
-- subsequent pages allow two screenshots each
-- the generated PDF is attached to the Playwright report
-
-## Example Scenarios
-
-The repository currently includes examples for:
-
-- login validation
-- secure-area content variants
-- login/logout round trip with multiple Excel rows
-
-## Useful Commands
-
-Type-check the project:
-
-```bash
-npx tsc --noEmit
-```
-
-Run Playwright directly if needed:
-
-```bash
-npx playwright test --project=chromium
-```
-
-Open the HTML report:
-
-```bash
-npx playwright show-report
-```
-
-## License
-
-This project is licensed under the Apache License 2.0. See the `LICENSE` file for details.
-# PlayWrightBDD_CustomReport_Excel
+To serve a report, run `npx playwright show-report REPORT_DIR/<run-folder>/html`. To type-check the runner, fixtures, and steps, run `npx tsc --noEmit`.

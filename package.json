@@ -1,9 +1,11 @@
 {
-  "name": "playwright-bdd-excel-demo",
+  "name": "orangehrm-bdd-tests",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "scripts": {},
+  "scripts": {
+    "test": "ts-node test-runner.ts"
+  },
   "keywords": [],
   "author": "automation-Playtester26",
   "license": "Apache-2.0",
@@ -13,6 +15,7 @@
     "@types/image-size": "^0.7.0",
     "@types/node": "^25.6.0",
     "@types/pdfkit": "^0.17.6",
+    "docx": "^9.16.2",
     "image-size": "^2.0.2",
     "pdfkit": "^0.18.0",
     "playwright-bdd": "^8.5.0",

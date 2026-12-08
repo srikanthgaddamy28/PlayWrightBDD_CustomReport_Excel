@@ -1,13 +1,14 @@
 {
     "compilerOptions": {
         "target": "ES2020",
-        "module": "commonjs",
+        "module": "Node16",
         "strict": false,
         "esModuleInterop": true,
         "allowSyntheticDefaultImports": true,
         "resolveJsonModule": true,
         "skipLibCheck": true,
         "forceConsistentCasingInFileNames": true,
+        "moduleResolution": "Node16",
         "types": [
             "node",
             "@playwright/test"
@@ -15,6 +16,7 @@
     },
     "include": [
         "playwright.config.ts",
+        "test-runner.ts",
         "tests/**/*.ts"
     ]
 }

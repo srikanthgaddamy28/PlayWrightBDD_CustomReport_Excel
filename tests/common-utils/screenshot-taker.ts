@@ -1,112 +1,91 @@
-/// <reference types="node" />
-
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import { createHash } from 'node:crypto';
 import type { Page, TestInfo } from '@playwright/test';
-
+import { Document, HeadingLevel, ImageRun, Packer, Paragraph, TextRun } from 'docx';
+import imageSize from 'image-size';
 import { PdfEvidenceGenerator } from './pdf-evidence-generator';
 
+type Capture = { label: string; time: string; file: string };
+
 export class ScreenshotTaker {
-    private static readonly sequenceByTest = new Map<string, number>();
+    private readonly captures: Capture[] = [];
+    private readonly pdf: PdfEvidenceGenerator;
+    private readonly started = new Date().toISOString();
+    private readonly title: string;
 
-    constructor(private readonly testInfo: TestInfo) { }
-
-    async getscreenshotinreport(page: Page, text: string): Promise<string> {
-        const fileName = this.createFileName(text, 'report');
-        const screenshotPath = this.testInfo.outputPath(fileName);
-
-        await page.screenshot({ path: screenshotPath, fullPage: true });
-        await this.testInfo.attach(fileName, {
-            path: screenshotPath,
-            contentType: 'image/png',
-        });
-
-        return screenshotPath;
+    constructor(private readonly info: TestInfo) {
+        this.pdf = new PdfEvidenceGenerator(info);
+        const caseTag = info.tags.find(tag => /^@TC\d+$/.test(tag));
+        this.title = [caseTag?.slice(1), info.title].filter(Boolean).join(' ');
     }
 
-    async getscreenshot(page: Page, text: string): Promise<string> {
-        const fileName = this.createFileName(text, 'pdf');
-        const screenshotPath = this.testInfo.outputPath(fileName);
-        const pdfEvidenceGenerator = new PdfEvidenceGenerator(this.testInfo);
-
-        await page.screenshot({ path: screenshotPath, fullPage: true });
-        pdfEvidenceGenerator.addEvidenceStep(text, screenshotPath);
-
-        return screenshotPath;
+    async capture(page: Page, label: string) {
+        const time = new Date().toISOString();
+        const file = this.info.outputPath('step-' + (this.captures.length + 1) + '.png');
+        await page.screenshot({ path: file });
+        this.captures.push({ label, time, file });
+        this.pdf.addEvidenceStep(label, file);
     }
 
-    clearSequence(): void {
-        ScreenshotTaker.sequenceByTest.delete(this.getTestKey());
+    async finish(page: Page) {
+        try {
+            if (!page.isClosed() && (!this.captures.length || this.info.status !== 'passed')) {
+                await this.capture(page, 'Final browser state');
+            }
+        } finally {
+            await this.writeWord();
+            const last = this.captures[this.captures.length - 1];
+            if (last) await this.info.attach('Final screenshot', { path: last.file, contentType: 'image/png' });
+            await this.pdf.generateAndAttach();
+        }
     }
 
-    private createFileName(text: string, suffix: string): string {
-        const timestamp = this.createTimestamp();
-        const safeTitle = this.sanitizeForFileName(this.getDisplayTestName());
-        const safeText = this.sanitizeForFileName(text);
-        const sequence = this.nextSequence();
-
-        return `${safeTitle}-${timestamp}-${sequence}-${safeText}-${suffix}.png`;
-    }
-
-    private nextSequence(): number {
-        const testKey = this.getTestKey();
-        const currentValue = ScreenshotTaker.sequenceByTest.get(testKey) ?? 0;
-        const nextValue = currentValue + 1;
-
-        ScreenshotTaker.sequenceByTest.set(testKey, nextValue);
-
-        return nextValue;
-    }
-
-    private getTestKey(): string {
-        return [
-            this.testInfo.project.name,
-            this.getFullTitlePath().join('::') || this.testInfo.title,
-            this.testInfo.retry,
-            this.testInfo.repeatEachIndex,
-        ].join('::');
-    }
-
-    private getDisplayTestName(): string {
-        const titlePath = this.getFullTitlePath();
-        const scenarioTitle = [...titlePath]
-            .reverse()
-            .find((segment) => segment.length > 0 && !/^Example #\d+$/i.test(segment));
-
-        return scenarioTitle ?? this.testInfo.title;
-    }
-
-    private getFullTitlePath(): string[] {
-        const testInfoWithTitlePath = this.testInfo as TestInfo & {
-            titlePath?: string[] | (() => string[]);
-        };
-        const rawTitlePath = typeof testInfoWithTitlePath.titlePath === 'function'
-            ? testInfoWithTitlePath.titlePath()
-            : Array.isArray(testInfoWithTitlePath.titlePath)
-                ? testInfoWithTitlePath.titlePath
-                : [];
-
-        return rawTitlePath.filter((segment) =>
-            segment.length > 0
-            && segment !== this.testInfo.project.name
-            && !segment.endsWith('.spec.js')
-            && !segment.endsWith('.spec.ts'),
-        );
-    }
-
-    private sanitizeForFileName(value: string): string {
-        return value.replace(/[^a-zA-Z0-9-_]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'artifact';
-    }
-
-    private createTimestamp(): string {
-        const currentDate = new Date();
-        const parts = [
-            currentDate.getFullYear(),
-            String(currentDate.getMonth() + 1).padStart(2, '0'),
-            String(currentDate.getDate()).padStart(2, '0'),
-            String(currentDate.getHours()).padStart(2, '0'),
-            String(currentDate.getMinutes()).padStart(2, '0'),
-            String(currentDate.getSeconds()).padStart(2, '0'),
+    private async writeWord() {
+        const children = [
+            new Paragraph({ text: this.title, heading: HeadingLevel.TITLE }),
+            new Paragraph({
+                text: [this.info.project.name, this.info.status, this.started].join('   |   '),
+                spacing: { after: 180 },
+            }),
         ];
-
-        return parts.join('');
+        for (const [index, capture] of this.captures.entries()) {
+            const data = await fs.readFile(capture.file);
+            const { width, height } = imageSize(data);
+            const scale = Math.min(660 / width, 365 / height, 1);
+            children.push(new Paragraph({
+                pageBreakBefore: index > 0 && index % 2 === 0,
+                keepNext: true, spacing: { before: 100, after: 40 },
+                children: [new TextRun({ text: (index + 1) + '. ' + capture.label, bold: true })],
+            }), new Paragraph({
+                text: capture.time, keepNext: true, spacing: { after: 60 },
+            }), new Paragraph({
+                children: [new ImageRun({
+                    type: 'png', data,
+                    transformation: { width: Math.round(width * scale), height: Math.round(height * scale) },
+                    altText: { title: capture.label, name: 'Screenshot ' + (index + 1), description: capture.label },
+                })],
+            }));
+        }
+        if (!this.captures.length) children.push(new Paragraph('No browser screenshot was available.'));
+        const document = new Document({
+            title: this.title,
+            styles: { default: {
+                document: { run: { font: 'Arial', size: 20 } },
+                title: { run: { font: 'Arial', size: 34, bold: true, color: '000000' } },
+            } },
+            sections: [{ properties: { page: { margin: { top: 720, bottom: 720, left: 900, right: 900 } } }, children }],
+        });
+        const slug = this.title.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 110);
+        const id = createHash('sha256').update(this.info.testId).digest('hex').slice(0, 10);
+        const name = [slug, this.started.replace(/[:.]/g, '-'), id,
+            'r' + this.info.repeatEachIndex, 'a' + (this.info.retry + 1)].join('_') + '.docx';
+        const folder = path.join(path.dirname(this.info.project.outputDir), 'word');
+        await fs.mkdir(folder, { recursive: true });
+        const file = path.join(folder, name);
+        await fs.writeFile(file, await Packer.toBuffer(document));
+        await this.info.attach(name, {
+            path: file, contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        });
     }
 }

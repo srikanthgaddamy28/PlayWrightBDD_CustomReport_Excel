@@ -1,39 +1,30 @@
 import { expect, Page } from '@playwright/test';
 
-import demoLoginCredentials from '../credentials/demo-login.credentials.json';
-import loginPageSelectors from '../selectors/login-page.selectors.json';
+export class OrangeHRMLoginPage {
+    constructor(private readonly page: Page) {}
 
-export class LoginPage {
-    private readonly heading;
-    private readonly usernameInput;
-    private readonly passwordInput;
-    private readonly loginButton;
-    private readonly flashMessage;
-
-    constructor(private readonly page: Page) {
-        this.heading = this.page.locator(loginPageSelectors.heading);
-        this.usernameInput = this.page.locator(loginPageSelectors.usernameInput);
-        this.passwordInput = this.page.locator(loginPageSelectors.passwordInput);
-        this.loginButton = this.page.locator(loginPageSelectors.loginButton);
-        this.flashMessage = this.page.locator(loginPageSelectors.flashMessage);
-    }
-
-    async goto() {
-        await this.page.goto(demoLoginCredentials.baseUrl);
+    async open() {
+        await this.page.goto('/web/index.php/auth/login', { waitUntil: 'domcontentloaded' });
+        await this.expectLoaded();
     }
 
     async expectLoaded() {
-        await expect(this.heading).toHaveText('Login Page');
+        await expect(this.page).toHaveURL(/\/auth\/login(?:[?#].*)?$/);
+        await expect(this.page.getByRole('heading', { name: 'Login', exact: true })).toBeVisible();
     }
 
-    async signInWithDemoCredentials() {
-        await this.usernameInput.fill(demoLoginCredentials.username);
-        await this.passwordInput.fill(demoLoginCredentials.password);
-        await this.loginButton.click();
+    async signIn(username: string, password: string) {
+        await this.page.getByPlaceholder('Username').fill(username);
+        await this.page.getByPlaceholder('Password').fill(password);
+        await this.submit();
     }
 
-    async expectLoggedOutMessage(loggedOutMessage: string) {
-        await expect(this.heading).toHaveText('Login Page');
-        await expect(this.flashMessage).toContainText(loggedOutMessage);
+    async submit() {
+        await this.page.getByRole('button', { name: 'Login', exact: true }).click();
+    }
+
+    async signInAsConfiguredUser() {
+        await this.signIn(process.env.ORANGEHRM_USERNAME ?? 'Admin', process.env.ORANGEHRM_PASSWORD ?? 'admin123');
+        await expect(this.page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
     }
 }

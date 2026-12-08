@@ -1,0 +1,75 @@
+name: OrangeHRM tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Test execution mode
+        type: choice
+        options: [parallel, single]
+        default: parallel
+        required: true
+      case_ids:
+        description: 'One tag for single mode. For parallel mode, enter comma-separated tags or leave blank for the runner defaults.'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Chromium (${{ inputs.mode || 'parallel' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Type-check the suite
+        run: npx --no-install tsc --noEmit
+
+      - name: Install Chromium and system dependencies
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Run OrangeHRM tests
+        id: bdd
+        shell: bash
+        env:
+          MODE: ${{ inputs.mode || 'parallel' }}
+          CASE_IDS: ${{ inputs.case_ids }}
+        run: |
+          args=(chromium)
+          if [[ "$MODE" == single ]]; then
+            if [[ ! "$CASE_IDS" =~ ^@TC[0-9]{4}$ ]]; then
+              echo "::error::Single mode requires exactly one case tag, for example @TC0008."
+              exit 1
+            fi
+            args+=(--workers 1)
+          fi
+          if [[ -n "$CASE_IDS" ]]; then
+            args+=(--case "$CASE_IDS")
+          fi
+          npm test -- "${args[@]}"
+
+      - name: Upload this run's reports and recordings
+        if: ${{ !cancelled() && steps.bdd.outputs.report_dir != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OrangeHRM-${{ inputs.mode || 'parallel' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.bdd.outputs.report_dir }}
+          if-no-files-found: error
+          include-hidden-files: true

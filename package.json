@@ -4,6 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "mcp": "node -r ts-node/register mcp/server.ts",
+    "prepare": "bddgen",
     "test": "ts-node test-runner.ts"
   },
   "keywords": [],
@@ -11,6 +13,7 @@
   "license": "Apache-2.0",
   "type": "commonjs",
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@playwright/test": "^1.59.1",
     "@types/image-size": "^0.7.0",
     "@types/node": "^25.6.0",
@@ -21,6 +24,7 @@
     "playwright-bdd": "^8.5.0",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "zod": "4.6.7"
   }
 }

@@ -17,6 +17,7 @@
     "include": [
         "playwright.config.ts",
         "test-runner.ts",
+        "mcp/**/*.ts",
         "tests/**/*.ts"
     ]
 }

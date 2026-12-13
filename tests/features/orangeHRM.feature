@@ -65,3 +65,15 @@ Feature: OrangeHRM employee self service
     Given I am signed in to OrangeHRM
     When I sign out using the account menu
     Then I should be back on the login page
+
+  @api
+  @TC0011
+  Scenario: List job titles through the API
+    Given I am signed in to OrangeHRM
+    Then the Job Titles API should return the first page with a limit of 2
+
+  @api
+  @TC0012
+  Scenario: Look up a job title by ID through the API
+    Given I am signed in to OrangeHRM
+    Then looking up a listed job title by ID should return its ID and title

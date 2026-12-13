@@ -89,6 +89,8 @@ When('I open {string} from the navigation menu', async ({ page }, name: string) 
 When('I search the employee list for an unused ID', async ({ page }) => {
     const field = page.locator('.oxd-input-group').filter({ has: page.getByText('Employee Id', { exact: true }) });
     await field.getByRole('textbox').fill('PW' + randomUUID().slice(0, 8));
+    // The initial employee list can overwrite a faster search response.
+    await expect(page.locator('.oxd-table-loader')).toBeHidden();
     await page.getByRole('button', { name: 'Search' }).click();
 });
 

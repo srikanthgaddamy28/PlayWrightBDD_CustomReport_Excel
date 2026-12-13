@@ -1,0 +1,7 @@
+{
+  "files.associations": {
+    "*.feature": "cucumber"
+  },
+  "cucumber.features": ["tests/features/**/*.feature"],
+  "cucumber.glue": ["tests/step-definitions/**/*.ts"]
+}
